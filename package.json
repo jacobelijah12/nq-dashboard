@@ -1,0 +1,12 @@
+{
+  "name": "nq-dashboard",
+  "version": "1.0.0",
+  "description": "NQ rules dashboard fed by TradingView webhooks",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

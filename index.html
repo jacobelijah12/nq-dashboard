@@ -1,0 +1,285 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>NQ Rules Dashboard</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    th { color: #a6b3d1; font-weight: 600; text-align: left; }
+    .statusCell { font-weight: 800; font-size: 18px; }
+
+    .note { color: rgba(255,255,255,0.75); line-height: 1.35; margin-top: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+    .softLine { height: 1px; background: rgba(255,255,255,0.08); margin: 10px 0; }
+
+    .tag {
+      display:inline-block;
+      padding: 4px 8px;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 999px;
+      font-size: 12px;
+      margin-right: 6px;
+      margin-top: 6px;
+      color: rgba(255,255,255,0.85);
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <h1>NQ Rules Dashboard</h1>
+  <small id="lastUpdate">Waiting for data…</small>
+</header>
+
+<div class="container">
+
+  <!-- ENTRY BANNER -->
+  <div id="banner" class="banner bad">
+    <div>
+      <div class="big" id="entryReady">WAIT</div>
+      <div class="pill" id="waitingFor">Waiting for data…</div>
+    </div>
+    <div class="row">
+      <div class="pill">Direction: <span id="dir" class="mono">neutral</span></div>
+      <div class="pill">Sweep: <span id="sweepText" class="mono">—</span></div>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- MARKET CONTEXT -->
+    <div class="card">
+      <div class="big">Market Context</div>
+
+      <div class="kv"><div class="k">4H Bias</div><div class="v mono" id="bias4h">—</div></div>
+      <div class="kv"><div class="k">1H Bias</div><div class="v mono" id="bias1h">—</div></div>
+      <div class="kv"><div class="k">Daily Profile</div><div class="v mono" id="profile">—</div></div>
+
+      <div class="softLine"></div>
+
+      <div class="big" style="font-size:16px; opacity:.9;">Daily Profile Explained</div>
+      <div class="note" id="profileExplain">—</div>
+
+      <div id="profileTags"></div>
+    </div>
+
+    <!-- SL / TP + RISK -->
+    <div class="card">
+      <div class="big">Stops & Targets (risk-safe)</div>
+
+      <div class="kv"><div class="k">Stop Loss</div><div class="v mono" id="slText">—</div></div>
+      <div class="kv"><div class="k">Take Profit 1</div><div class="v mono" id="tp1Text">—</div></div>
+      <div class="kv"><div class="k">Take Profit 2</div><div class="v mono" id="tp2Text">—</div></div>
+
+      <div class="softLine"></div>
+
+      <div class="big" style="font-size:16px; opacity:.9;">Risk Rules (Topstep-style)</div>
+      <div class="note" id="riskRules">
+        — 
+      </div>
+    </div>
+
+    <!-- SMT -->
+    <div class="card">
+      <div class="big">SMT (NQ vs ES)</div>
+      <div class="kv"><div class="k">1H SMT</div><div class="v mono" id="smt1h">—</div></div>
+      <div class="kv"><div class="k">15m SMT</div><div class="v mono" id="smt15">—</div></div>
+      <div class="kv"><div class="k">5m SMT</div><div class="v mono" id="smt5">—</div></div>
+    </div>
+
+    <!-- STRATEGY CHECKLIST -->
+    <div class="card">
+      <div class="big">Strategy Checklist</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>4H bias defined</td><td class="statusCell" id="st_4h">—</td></tr>
+          <tr><td>1H bias defined</td><td class="statusCell" id="st_1h">—</td></tr>
+          <tr><td>Bias aligned</td><td class="statusCell" id="st_align">—</td></tr>
+          <tr><td>NY open window</td><td class="statusCell" id="st_ny">—</td></tr>
+          <tr><td>5m sweep</td><td class="statusCell" id="st_sweep">—</td></tr>
+          <tr><td>BOS close</td><td class="statusCell" id="st_bos">—</td></tr>
+          <tr><td>Retrace to FVG / OB / EQ</td><td class="statusCell" id="st_retrace">—</td></tr>
+          <tr><td>SMT supports</td><td class="statusCell" id="st_smt">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  function boolEmoji(v) {
+    if (v === true) return "✅";
+    if (v === false) return "❌";
+    return "—";
+  }
+
+  // smtSupports can be "yes" | "warn" | "no"
+  function smtEmoji(v) {
+    if (v === "yes") return "✅";
+    if (v === "warn") return "⚠️";
+    if (v === "no") return "❌";
+    return "—";
+  }
+
+  const PROFILE_EXPLAIN = {
+    "1":  "1 = Last session’s move sets the map. Trade the new session off PDH/PDL + Asia/London highs/lows (most common day template).",
+    "1a": "1a = Prev session CONSOLIDATION → New session MANIPULATION → REVERSAL. (Look for sweep of Asia/London range, then reverse after BOS + retrace.)",
+    "1b": "1b = Prev session MANIPULATION → New session REVERSAL. (Yesterday ran stops; today fades that move after a clear BOS + retrace.)",
+    "1c": "1c = Prev session MANIPULATION + REVERSAL → New session CONTINUATION. (Yesterday reversed hard; today continues in that direction after sweep + BOS + retrace.)",
+    "—":  "—"
+  };
+
+  function setTags(el, tags) {
+    el.innerHTML = "";
+    (tags || []).forEach(t => {
+      const d = document.createElement("div");
+      d.className = "tag";
+      d.textContent = t;
+      el.appendChild(d);
+    });
+  }
+
+  // This creates “smart money-ish” guidance without needing to show charts.
+  function buildSLTPGuidance(state) {
+    const dir = (state.status?.directionToTrade || "neutral").toLowerCase();
+    const sweepLevel = state.sweep?.level || "none"; // AsiaLow/AsiaHigh/LondonLow/LondonHigh
+    const bos = !!state.bos?.status;
+    const retrace = !!state.entryZone?.touched;
+    const retraceType = state.entryZone?.type || "FVG";
+
+    // Base risk rules (safe defaults for eval-style accounts)
+    const riskRules =
+      "Rule of thumb: risk small per trade (example $100–$200), do NOT add to losers, and stop trading after 2 losses in a row. If stop is wide, reduce size. Aim TP1 first, then move stop to breakeven.";
+
+    // If not ready, show next step
+    if (!bos) {
+      return {
+        sl: "Wait for BOS close (1m or 5m) first. No SL/TP until structure breaks.",
+        tp1: "—",
+        tp2: "—",
+        riskRules
+      };
+    }
+    if (!retrace) {
+      return {
+        sl: "BOS confirmed. Next: wait for retrace into " + retraceType + " / OB / EQ before entering.",
+        tp1: "—",
+        tp2: "—",
+        riskRules
+      };
+    }
+
+    // If ready, give SL/TP logic based on sweep + direction
+    let sl = "SL goes beyond the invalidation point (the swept liquidity / swing). Keep it tight but logical.";
+    let tp1 = "TP1 at the nearest opposing liquidity (first “obvious” pool).";
+    let tp2 = "TP2 at the next larger liquidity objective (bigger pool).";
+
+    if (dir === "long") {
+      if (sweepLevel.includes("Low")) {
+        sl  = "SL: 1–2 points below the swept low (" + sweepLevel + ") OR below the last swing low (whichever is lower).";
+        tp1 = "TP1: nearest internal liquidity (EQ / first pullback high / first opposing swing). Take partial + move stop to breakeven.";
+        tp2 = "TP2: AsiaHigh or LondonHigh (next major liquidity) / prior session high area.";
+      } else {
+        sl  = "SL: below the last higher-low that created BOS (structure invalidation).";
+        tp1 = "TP1: first opposing liquidity / first clean swing high.";
+        tp2 = "TP2: next major liquidity pool (range high / PDH-style area).";
+      }
+    }
+
+    if (dir === "short") {
+      if (sweepLevel.includes("High")) {
+        sl  = "SL: 1–2 points above the swept high (" + sweepLevel + ") OR above the last swing high (whichever is higher).";
+        tp1 = "TP1: nearest internal liquidity (EQ / first pullback low / first opposing swing). Take partial + move stop to breakeven.";
+        tp2 = "TP2: AsiaLow or LondonLow (next major liquidity) / prior session low area.";
+      } else {
+        sl  = "SL: above the last lower-high that created BOS (structure invalidation).";
+        tp1 = "TP1: first opposing liquidity / first clean swing low.";
+        tp2 = "TP2: next major liquidity pool (range low / PDL-style area).";
+      }
+    }
+
+    if (dir === "neutral") {
+      sl = "Direction is neutral. Don’t trade. Wait for bias alignment + sweep + BOS + retrace.";
+      tp1 = "—";
+      tp2 = "—";
+    }
+
+    return { sl, tp1, tp2, riskRules };
+  }
+
+  async function refresh() {
+    const res = await fetch("/state", { cache: "no-store" });
+    const s = await res.json();
+
+    document.getElementById("lastUpdate").textContent =
+      s.receivedAtNY ? `Last update (NY): ${s.receivedAtNY}` : "Waiting for data…";
+
+    const ready = !!s.status?.entryReady;
+    document.getElementById("banner").className = "banner " + (ready ? "good" : "bad");
+    document.getElementById("entryReady").textContent = ready ? "ENTRY READY" : "WAIT";
+
+    document.getElementById("waitingFor").textContent = s.status?.waitingFor || "—";
+    document.getElementById("dir").textContent = s.status?.directionToTrade || "neutral";
+
+    // Sweep text for the banner
+    const sweepLevel = s.sweep?.level || "none";
+    const sweepStatus = s.sweep?.status || "none";
+    const sweepPretty =
+      sweepStatus === "none" ? "none" : (sweepStatus + " / " + sweepLevel);
+    document.getElementById("sweepText").textContent = sweepPretty;
+
+    // Market context
+    document.getElementById("bias4h").textContent = s.bias4h || "—";
+    document.getElementById("bias1h").textContent = s.bias1h || "—";
+    const profileCode = s.dailyProfile?.code || "—";
+    document.getElementById("profile").textContent = profileCode;
+
+    // Daily profile explanation + tags
+    document.getElementById("profileExplain").textContent =
+      PROFILE_EXPLAIN[profileCode] || "—";
+
+    const tags = [];
+    if (profileCode === "1a") tags.push("Consolidation → Manipulation → Reversal", "Wait BOS + retrace");
+    if (profileCode === "1b") tags.push("Manipulation → Reversal", "Fade move after BOS");
+    if (profileCode === "1c") tags.push("Continuation day", "Follow direction after sweep");
+    if (profileCode === "1")  tags.push("Session map day", "Use PDH/PDL + Asia/London");
+    setTags(document.getElementById("profileTags"), tags);
+
+    // SMT
+    document.getElementById("smt1h").textContent = s.smt?.h1 || "—";
+    document.getElementById("smt15").textContent = s.smt?.m15 || "—";
+    document.getElementById("smt5").textContent = s.smt?.m5 || "—";
+
+    // Checklist
+    document.getElementById("st_4h").textContent = boolEmoji(s.checklist?.bias4hDefined);
+    document.getElementById("st_1h").textContent = boolEmoji(s.checklist?.bias1hDefined);
+    document.getElementById("st_align").textContent = boolEmoji(s.checklist?.biasAligned);
+    document.getElementById("st_ny").textContent = boolEmoji(s.checklist?.nyOpenWindow);
+    document.getElementById("st_sweep").textContent = boolEmoji(s.checklist?.sweepDone);
+    document.getElementById("st_bos").textContent = boolEmoji(s.checklist?.bosDone);
+    document.getElementById("st_retrace").textContent = boolEmoji(s.checklist?.retraceDone);
+    document.getElementById("st_smt").textContent = smtEmoji(s.checklist?.smtSupports);
+
+    // SL / TP guidance
+    const g = buildSLTPGuidance(s);
+    document.getElementById("slText").textContent = g.sl;
+    document.getElementById("tp1Text").textContent = g.tp1;
+    document.getElementById("tp2Text").textContent = g.tp2;
+    document.getElementById("riskRules").textContent = g.riskRules;
+  }
+
+  refresh();
+  setInterval(refresh, 1000);
+</script>
+</body>
+</html>
